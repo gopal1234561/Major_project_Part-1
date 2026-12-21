@@ -1,144 +1,79 @@
 # VentureMind AI
-### An Autonomous AI Consulting System for Startup Strategy and Business Intelligence
 
-VentureMind AI converts an early-stage startup idea into a structured strategy using a coordinated multi-agent workflow.
+VentureMind AI turns a startup brief into a market assessment, pricing experiments, a nine-block Lean Canvas and a 90-day launch plan. A synthesis step checks the sections against one another and suggests next steps.
 
-## Architecture
+## Start on Linux
 
-```text
-React + Vite frontend
-        |
-        v
-Node.js + Express REST API (:5000)
-        |
-        v
-Python FastAPI AI service (:8000)
-        |
-        v
-LangGraph orchestration
-  |          |          |          |
-Market     Pricing    Lean       Go-to-
-Research   Strategy   Canvas     Market
-        |
-        v
-Consolidated strategy report
-```
-
-- **Frontend:** React, Vite, responsive CSS.
-- **Backend:** Node.js, Express, request validation and API proxy.
-- **AI service:** Python, FastAPI and LangGraph.
-- **LLM:** Groq API (optional; configure a key to enable generated analysis).
-- **Web research:** Tavily Search API (optional; source links are returned when configured).
-
-## Repository structure
-
-```text
-backend/
-  src/server.js
-  src/routes/analyze.js
-  package.json
-ai-service/
-  app/main.py
-  app/agents.py
-  app/research.py
-  app/workflow.py
-  requirements.txt
-frontend/
-  index.html
-  src/main.jsx
-  src/App.jsx
-  src/styles.css
-  package.json
-```
-
-## Prerequisites
-
-- Node.js 18 or later
-- Python 3.10 or later
-- npm
-- Optional API keys: Groq and Tavily
-
-## Run locally
-
-### 1. Start the AI service
+Use Python 3.12–3.14 with venv support, Node.js 18+ (22 or newer recommended), npm and Bash. From the repository root, run:
 
 ```bash
-cd ai-service
-python -m venv .venv
-# Windows: .venv\\Scripts\\activate
-# macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
+bash run.sh
 ```
 
-Copy `.env.example` to `.env` and add your keys if available:
+Open [VentureMind AI](http://127.0.0.1:5000) after both servers start. Select **Use example**, then **Generate strategy**. Try **Projects** to reopen a report. **Print / PDF** and **Markdown** include all sections, even when just one tab is visible. Press Ctrl+C in the terminal to stop both services.
 
-```env
-GROQ_API_KEY=your_groq_api_key
-GROQ_MODEL=llama-3.3-70b-versatile
-TAVILY_API_KEY=your_tavily_api_key
-```
+The launcher uses or creates `ai-service/.venv`, installs dependencies there, creates `ai-service/.env` only if absent, builds React and serves it through Express. It runs npm ci in each Node project, replacing installed node_modules with the versions in the lockfiles. Package downloads require internet access. The demo itself runs locally.
 
-Start FastAPI:
+If you previously edited the dependency pins, inspect `git diff -- ai-service/requirements.txt`. To preserve a local edit before updating from GitHub, run `git stash push -m "old dependency pins" -- ai-service/requirements.txt` from the repository root. Then use `git pull --ff-only origin main`. The updated file replaces the old LangChain and Pydantic pins.
+
+## Run modes and privacy
+
+| Configuration in ai-service/.env | Behaviour |
+| --- | --- |
+| Both keys blank | Labelled demo with deterministic planning exercises. No external inference or search. |
+| GROQ_API_KEY | Five structured generations, one per specialist and one for synthesis. No live evidence without search. |
+| GROQ_API_KEY and TAVILY_API_KEY | Market and pricing searches, filtering, deduplication, timestamped excerpts and evidence IDs. |
+
+Leave unused values empty. A placeholder string counts as a configured credential. Edit the local file and restart the launcher after changing configuration. Use a Groq chat model that supports JSON object output. The model is configurable with GROQ_MODEL. Never commit credentials.
+
+In AI mode the startup brief, prior sections and selected excerpts go to Groq. Tavily queries use product, industry, target customers and location. Provide at least one of those fields to enable retrieval. Search failures produce a warning. Model errors fail the run rather than substituting demo content. Excerpts can be incomplete or inaccurate. Review the linked pages before relying on any claim. Evidence checks verify ID membership only.
+
+## Data and accounts
+
+Sign in or register **before** analyzing to keep your projects across sessions. Guest access uses a browser cookie that expires after seven days. Signing in replaces the guest session. Download guest reports first. Expired sessions do not automatically purge stored records.
+
+By default, the backend stores private JSON files under `backend/.data`. To use MongoDB, copy `backend/.env.example` to `backend/.env` and set MONGODB_URI and MONGODB_DB. Restart the launcher. Existing local records are separate and do not migrate automatically. Projects reference their latest analysis. Each analysis embeds the report, agent outputs and sources. The users collection holds account and session records. Passwords use salted scrypt hashes. The API checks project ownership for reads and analysis requests.
+
+This is a local, single-API-process application. Running jobs are interrupted on restart. Keep FastAPI on loopback. Before any public deployment, configure HTTPS, secure cookies, a private database, a retention policy, production monitoring and a durable worker queue. The current account system has no email verification or recovery. Avoid entering sensitive ideas on shared lab computers.
+
+## Architecture and development
+
+- React/Vite renders the brief, status, results and export controls.
+- Express validates input, maintains sessions, persists records and reads newline-delimited progress events from FastAPI.
+- FastAPI validates the startup with Pydantic. LangGraph runs market research, pricing, Lean Canvas, launch planning and synthesis sequentially. Groq and Tavily use server-side HTTP requests.
+- Python modules under `ai-service/app` separate schemas, retrieval, prompts, demo content and workflow orchestration.
+
+For hot reloading, run these in separate terminals from the repository root after the launcher has installed dependencies and stopped:
 
 ```bash
-uvicorn app.main:app --reload --port 8000
+(cd ai-service && .venv/bin/python -m uvicorn app.main:app --reload --port 8000)
+(cd backend && npm run dev)
+(cd frontend && npm run dev)
 ```
 
-### 2. Start the Express backend
-
-Open a second terminal:
-
-```bash
-cd backend
-npm install
-```
-
-Copy `.env.example` to `.env`, then run:
-
-```bash
-npm install
-npm run dev
-```
-
-The API health endpoint is `http://localhost:5000/api/health`.
-
-### 3. Start the React frontend
-
-Open a third terminal:
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Open the Vite URL shown in the terminal (normally `http://localhost:5173`).
+Open the Vite address. Its /api proxy targets port 5000. FastAPI documentation is available at [localhost:8000/docs](http://127.0.0.1:8000/docs).
 
 ## API
 
-- `GET /api/health` — Express health check.
-- `POST /api/analyze` — accepts `idea` (minimum 20 characters), `industry`, `market`, and `budget`.
-- `GET /health` — FastAPI health check.
-- `POST /analyze` — runs the multi-agent workflow.
+Use JSON bodies for POST requests. Keep the cookie from GET /api/session, registration or login. A brief requires an idea of 20–5,000 characters. Optional strings up to 180 characters each are name, industry, product, market, location, model, budget and goal.
 
-Example request body:
+| Method and route | Result |
+| --- | --- |
+| GET /api/health | FastAPI availability and generation mode |
+| GET /api/session | Start a guest session or return the current account |
+| POST /api/register, /api/login, /api/logout | Email and password for registration/login, empty JSON object for logout |
+| POST /api/projects | Store a brief |
+| GET /api/projects, /api/projects/:id | List or read the current owner's projects |
+| POST /api/analyze | Send a brief or an object with projectId. Returns HTTP 202 with analysis id and projectId |
+| GET /api/analyze/:id/status | Stage and running, completed or failed status |
+| GET /api/reports/:id, /api/sources/:id | Read the complete analysis or supporting sources by analysis id |
 
-```json
-{
-  "idea": "A platform that helps small farmers sell produce directly to local restaurants.",
-  "industry": "Agriculture technology",
-  "market": "India",
-  "budget": "INR 5 lakh"
-}
+## Verification
+
+```bash
+(cd ai-service && .venv/bin/python -m unittest -v)
+(cd backend && npm test)
+(cd frontend && npm run build)
 ```
 
-## Important notes
-
-- Without `GROQ_API_KEY`, the application runs in clearly labelled demo mode; it does not pretend placeholder text is a live AI result.
-- Without `TAVILY_API_KEY`, the strategy workflow runs without live web research sources.
-- AI-generated suggestions are not verified market facts. Validate assumptions with customer interviews and reliable sources before making business decisions.
-- This starter implementation does not yet persist user accounts or reports to MongoDB. Database persistence, authentication, deployment, automated tests and production security hardening are planned next steps.
-
-## Development status
-
-Initial end-to-end application scaffold: frontend form/dashboard, Express API, FastAPI service, LangGraph agent workflow, optional Groq and Tavily integrations, and Markdown report export.
+Tests cover demo generation, validation, search filtering, mocked provider responses, rejection of invalid evidence IDs, report access and session revocation. Live API calls require your own credentials and may incur charges.
